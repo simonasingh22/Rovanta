@@ -17,7 +17,6 @@ Rovanta is a MERN-stack deployment management platform designed to help developm
 
 ```text
 rovanta/
-├── client/          # React frontend
 ├── server/          # Express backend
 │   ├── config/      # Database configuration
 │   ├── models/      # Mongoose schemas
