@@ -1,0 +1,39 @@
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+.cache/
+*.tsbuildinfo
+
+# Private configuration and keys
+.env
+.env.*
+!.env.example
+.npmrc
+secrets/
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*.json
+*.secret
+*.secrets.*
+*.token
+
+# Local files and diagnostics
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.swp
+*.bak
+*~
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.code0/
+/review/
