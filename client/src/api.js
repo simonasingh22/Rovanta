@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { DEMO_PROJECTS, DEMO_DEPLOYMENTS, DEMO_RELEASE_READINESS, DEMO_STATS } from './demoData'
 
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
+
 function demoApi(path, method) {
   if (method !== 'GET') {
     throw Error('Read-only demo mode: write operations are disabled without a live backend.')

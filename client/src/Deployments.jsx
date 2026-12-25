@@ -7,7 +7,7 @@ import Pencil from 'lucide-react/dist/esm/icons/pencil.js'
 import ArrowRight from 'lucide-react/dist/esm/icons/arrow-right.js'
 import GitBranch from 'lucide-react/dist/esm/icons/git-branch.js'
 import Search from 'lucide-react/dist/esm/icons/search.js'
-import { api, useData } from './api'
+import { api, useData, DEMO_MODE } from './api'
 import { Load, Title, Badge, date, Modal, Notes, Field, environments, Notice } from './ui'
 import DeploymentForm from './DeploymentForm'
 
@@ -67,23 +67,34 @@ function Readiness({ deploymentId, environment }) {
       <div className="readiness-checklist">
         {[true,false].map(critical => <section key={String(critical)}>
         <h3>{critical ? 'Required for production' : 'Additional verification'}</h3>
-        {report.checklist.filter(item => item.critical === critical).map(item => <form key={item.id}
-          className="readiness-item" onSubmit={event => {
+        {report.checklist.filter(item => item.critical === critical).map(item => DEMO_MODE ?
+          <div key={item.id} className="readiness-item">
+            <label className="readiness-toggle">
+              <input type="checkbox" checked={item.completed} readOnly disabled/>
+              <span>{item.label}</span>
+              {item.critical && <span className="critical">Critical</span>}
+            </label>
+            <label>Verification notes
+              <textarea rows="1" value={item.verificationNotes || ''} readOnly disabled/>
+            </label>
+            <small>Sample verification data · read-only in Demo Mode.</small>
+          </div> :
+          <form key={item.id} className="readiness-item" onSubmit={event => {
             event.preventDefault()
             save(item, event.currentTarget)
           }}>
-          <label className="readiness-toggle">
-            <input type="checkbox" name="completed" defaultChecked={item.completed}/>
-            <span>{item.label}</span>
-            {item.critical && <span className="critical">Critical</span>}
-          </label>
-
-          <label>Verification notes
-            <textarea name="verificationNotes" placeholder="What did you verify?" rows="1" maxLength="500"
-              defaultValue={item.verificationNotes || ''}/>
-          </label>
-          <button aria-label={'Save check: '+item.label} disabled={saving !== ''}>{saving === item.id ? 'Saving…' : 'Save check'}</button>
-        </form>)}
+            <label className="readiness-toggle">
+              <input type="checkbox" name="completed" defaultChecked={item.completed}/>
+              <span>{item.label}</span>
+              {item.critical && <span className="critical">Critical</span>}
+            </label>
+            <label>Verification notes
+              <textarea name="verificationNotes" placeholder="What did you verify?" rows="1" maxLength="500"
+                defaultValue={item.verificationNotes || ''}/>
+            </label>
+            <button aria-label={'Save check: '+item.label} disabled={saving !== ''}>{saving === item.id ? 'Saving…' : 'Save check'}</button>
+          </form>
+        )}
         </section>)}
       </div>
       {error && <div role="alert">{error}</div>}
@@ -95,7 +106,7 @@ export function Deployments() {
   const [params, setParams] = useSearchParams()
   const stats = useData('/deployments/stats')
   const projects = useData('/projects')
-  const [creating, create] = useState(() => params.has('new'))
+  const [creating, create] = useState(() => !DEMO_MODE && params.has('new'))
   useEffect(() => {
     if (!params.has('new')) return
     const next = new URLSearchParams(params)
@@ -120,7 +131,7 @@ export function Deployments() {
   }
   return <>
     <Title title="Deployments" subtitle="Release ledger · Search versions, branches and commits across environments.">
-      {projects.data?.length > 0 && <button className="primary" onClick={() => create(true)}><Plus/>New deployment</button>}
+      {!DEMO_MODE && projects.data?.length > 0 && <button className="primary" onClick={() => create(true)}><Plus/>New deployment</button>}
     </Title>
     <Load resource={stats}>{s => <div className="strip panel">
       <b>{s.totalDeployments} total</b>
@@ -148,14 +159,14 @@ export function Deployments() {
           {['status','search','environment','projectId','page'].some(k=>params.has(k)) ?
             <><h2>No matching releases</h2><p>Try another version, branch or environment.</p><button onClick={() => setParams({})}>Clear filters</button></> :
             <><h2>No deployments yet</h2><p>{items.length ? 'Record the first version and target environment.' : 'Create a project to enable deployment tracking.'}</p>
-              {items.length ? <button className="secondary" onClick={() => create(true)}>Plan deployment</button> : <CreateLink/>}</>}
+              {!DEMO_MODE && (items.length ? <button className="secondary" onClick={() => create(true)}>Plan deployment</button> : <CreateLink/>)}</>}
         </Table>
         <footer><span>{p.total} results · Page {p.page} of {p.totalPages || 1}</span><div className="actions">
           <button disabled={p.page <= 1} onClick={() => change('page',p.page-1)}>Previous</button>
           <button disabled={p.page >= p.totalPages} onClick={() => change('page',p.page+1)}>Next</button>
         </div></footer>
       </>}</Load>
-      {creating && items.length > 0 && <DeploymentForm projects={items} projectId={params.get('projectId')} close={() => create(false)}/>}
+      {!DEMO_MODE && creating && items.length > 0 && <DeploymentForm projects={items} projectId={params.get('projectId')} close={() => create(false)}/>}
     </section>}</Load>
   </>
 }
@@ -175,8 +186,7 @@ export function Details() {
   return <><Link to="/deployments">← Deployments</Link>
     <Load resource={resource}>{d => <>
       <Title title={<>{d.project?.name} <code>{d.version}</code></>} subtitle={<><span className={'env '+d.environment}>{d.environment}</span> · <code>{d.commitHash || 'No commit recorded'}</code> · {date(d.createdAt)}</>}>
-        <div className="actions"><Badge status={d.status}/><button onClick={() => setMode('edit')}><Pencil/>Edit</button>
-          <button className="primary" onClick={() => setMode('status')}>Update status<ArrowRight/></button></div>
+        <div className="actions"><Badge status={d.status}/>{!DEMO_MODE && <><button onClick={() => setMode('edit')}><Pencil/>Edit</button><button className="primary" onClick={() => setMode('status')}>Update status<ArrowRight/></button></>}</div>
       </Title>
       <div className="detail-grid">
         <Readiness key={id} deploymentId={id} environment={d.environment}/>
@@ -194,8 +204,8 @@ export function Details() {
         </section>
       </div>
       </div>
-      {mode === 'edit' && <DeploymentForm record={d} close={close} reload={resource.reload}/>}
-      {mode === 'status' && <Modal title="Update status" action="Save status" close={close} submit={transition}>
+      {!DEMO_MODE && mode === 'edit' && <DeploymentForm record={d} close={close} reload={resource.reload}/>}
+      {!DEMO_MODE && mode === 'status' && <Modal title="Update status" action="Save status" close={close} submit={transition}>
         <label>New status<select name="newStatus">{transitions[d.status].map(s => <option key={s}>{s}</option>)}</select></label>
         {d.environment === 'production' && transitions[d.status].includes('running') &&
           <p>Production starts require every critical check. Review the manual checklist below before starting.</p>}

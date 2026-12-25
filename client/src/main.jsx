@@ -8,7 +8,7 @@ import FolderGit2 from 'lucide-react/dist/esm/icons/folder-git-2.js'
 import Rocket from 'lucide-react/dist/esm/icons/rocket.js'
 import CircleCheck from 'lucide-react/dist/esm/icons/circle-check.js'
 import { Notice, Title, Load } from './ui'
-import { api, useData } from './api'
+import { api, useData, DEMO_MODE } from './api'
 import Projects from './Projects'
 import { Deployments, Details, Table } from './Deployments'
 import './style.css'
@@ -69,7 +69,7 @@ function WorkspaceSwitch() {
   return <section className={'workspace '+mode} aria-label="Workspace">
     {mode === 'unknown' ? <button onClick={identify}>Retry workspace check</button> :
       !mode ? <small>Checking workspace…</small> : <>
-        <b>{demo ? 'Demo Mode' : 'Live Workspace'}</b>
+        <b>{demo ? 'Demo Mode' : 'Live Workspace'}</b>{demo && <small>Sample data · read-only</small>}
         {local && <button disabled={busy} onClick={switchWorkspace}>
           {busy ? 'Checking…' : demo ? 'Return to Live Workspace' : 'Open Demo Workspace'} →
         </button>}
@@ -83,12 +83,7 @@ function Dashboard() {
   return <>
     <Load resource={stats}>{s => <>
       <Title title="Release command center" subtitle="Plan confidently. Release reliably.">
-        <div className="actions">
-          {s.totalProjects ? <>
-            <Link className="cta secondary" to="/projects?new=1"><FolderGit2/>Create project</Link>
-            <CreateLink deployment/>
-          </> : <CreateLink/>}
-        </div>
+        {!DEMO_MODE && <div className="actions">{s.totalProjects ? <><Link className="cta secondary" to="/projects?new=1"><FolderGit2/>Create project</Link><CreateLink deployment/></> : <CreateLink/>}</div>}
       </Title>
       {!s.totalDeployments && <Onboarding hasProject={s.totalProjects > 0}/>}
       <Analytics stats={s}/>

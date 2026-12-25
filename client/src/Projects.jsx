@@ -5,7 +5,7 @@ import FolderGit2 from 'lucide-react/dist/esm/icons/folder-git-2.js'
 import Plus from 'lucide-react/dist/esm/icons/plus.js'
 import Pencil from 'lucide-react/dist/esm/icons/pencil.js'
 import Trash2 from 'lucide-react/dist/esm/icons/trash-2.js'
-import { api, useData } from './api'
+import { api, useData, DEMO_MODE } from './api'
 import { Title, Load, Badge, Field, Notes, Modal, environments, Notice } from './ui'
 
 function LatestRelease({ id }) {
@@ -21,7 +21,7 @@ function LatestRelease({ id }) {
 export default function Projects() {
   const projects = useData('/projects')
   const [params, setParams] = useSearchParams()
-  const [dialog, setDialog] = useState(() => params.has('new') ? {} : null)
+  const [dialog, setDialog] = useState(() => !DEMO_MODE && params.has('new') ? {} : null)
   function close() {
     setDialog(null)
     if (params.has('new')) setParams({}, { replace:true })
@@ -40,14 +40,11 @@ export default function Projects() {
   }
   return <>
     <Title title={<>Projects <span className="count">{projects.data?.length}</span></>} subtitle="Manage repositories and deployment environments.">
-      <button className="primary" onClick={() => setDialog({})}><Plus/>New project</button>
+      {!DEMO_MODE && <button className="primary" onClick={() => setDialog({})}><Plus/>New project</button>}
     </Title>
     <Load resource={projects}>{items =>
       <div className={items.length ? "projects" : "projects first-project"}>{items.map(p => <article key={p._id} className="panel card">
-        <div className="row"><span className="tile"><FolderGit2/></span><div className="actions">
-          <button aria-label={'Edit '+p.name} onClick={() => setDialog({project:p})}><Pencil/></button>
-          <button aria-label={'Delete '+p.name} onClick={() => setDialog({project:p, remove:true})}><Trash2/></button>
-        </div></div>
+        <div className="row"><span className="tile"><FolderGit2/></span>{!DEMO_MODE && <div className="actions"><button aria-label={'Edit '+p.name} onClick={() => setDialog({project:p})}><Pencil/></button><button aria-label={'Delete '+p.name} onClick={() => setDialog({project:p, remove:true})}><Trash2/></button></div>}</div>
         <div><h2>{p.name}</h2><p>{p.description}</p></div>
         <div className="repo">
           {/^https?:\/\//i.test(p.repositoryUrl) ? <a href={p.repositoryUrl} target="_blank" rel="noreferrer">{p.repositoryUrl.replace(/^https?:\/\//i,'')} ↗</a> : <span>No repository linked</span>}
@@ -57,10 +54,7 @@ export default function Projects() {
         <LatestRelease id={p._id}/>
         <footer><small>Created {new Date(p.createdAt).toLocaleDateString()}</small><Link to={'/deployments?projectId='+p._id}>Deployments →</Link></footer>
       </article>)}
-      <button className="add-project" onClick={() => setDialog({})}>
-        <Plus/><b>{items.length ? 'Create project' : 'Create your first project'}</b>
-        <span>{items.length ? 'Track another repository.' : 'Set the default branch and choose where this project can deploy.'}</span>
-      </button>
+      {!DEMO_MODE && <button className="add-project" onClick={() => setDialog({})}><Plus/><b>{items.length ? 'Create project' : 'Create your first project'}</b><span>{items.length ? 'Track another repository.' : 'Set the default branch and choose where this project can deploy.'}</span></button>}
       {!items.length && <section className="panel card defaults">
         <h2>Project defaults</h2>
         <p>You can change these settings when creating a project.</p>
@@ -71,7 +65,7 @@ export default function Projects() {
         </dl>
       </section>}
       </div>}</Load>
-    {dialog && <Modal title={remove ? 'Delete project?' : project ? 'Edit project' : 'New project'}
+    {!DEMO_MODE && dialog && <Modal title={remove ? 'Delete project?' : project ? 'Edit project' : 'New project'}
       action={remove ? 'Delete project' : 'Save project'} danger={remove} submit={save} close={close}>
       {remove ? <p>This permanently deletes {project.name}. Projects with deployment history cannot be deleted.</p> : <>
         <h3>Project identity</h3>
