@@ -322,34 +322,38 @@ Shell variables take precedence over the server's root file. Restart the affecte
 In terminal 1, start Express with automatic restart on server edits.
 
 ```powershell
-npm run dev:server
+npm run dev --prefix server
 ```
 
 In terminal 2, start Vite.
 
 ```powershell
-npm run dev:client
+npm run dev --prefix client
 ```
 
 Open [Rovanta](http://localhost:5173) and check [API health](http://localhost:3000/api/health). If Vite selects a different port, use the URL it prints. The API starts listening after MongoDB connects. If it fails to start, check the MongoDB service, connection string and port availability.
 
-### Open the Demo Workspace alongside live
+### Open the Offline Demo Workspace alongside live
 
-Leave the two live terminals running. Use a third PowerShell terminal at the repository root with local MongoDB running on port 27017. Keep the normal root database configuration unchanged. The following optional seed is for first-time setup only. It skips a nonempty demo database.
+Rovanta includes a bundled, read-only demo workspace with deterministic sample data. It runs independently of the backend and MongoDB, making it suitable for recruiter reviews.
 
-```powershell
-npm run seed:sample --prefix server -- --portfolio
-```
-
-Start the demo frontend and API together. Repeat only this command after a restart.
+Keep the live workspace running if you want to switch between both workspaces. Open a third PowerShell terminal at the repository root.
 
 ```powershell
-node server/demo.js
+$env:VITE_DEMO_MODE = 'true'
+npm run dev --prefix client -- --host 127.0.0.1 --port 5174
 ```
 
-Choose **Open Demo Workspace** in the live sidebar or open [the demo directly](http://127.0.0.1:5174). Confirm **Demo Mode** before editing. If the switch reports an unavailable workspace, check the [expected addresses](#live-and-demo-workspaces) and restart the missing server.
+Open [the offline demo](http://127.0.0.1:5174). Explore the dashboard, four sample projects, deployment ledger and release-readiness details. All demo data is read-only and remains unchanged.
 
-The seed creates eight fictional releases per project. Edits persist across app restarts. Seed timestamps stay fixed, so older releases eventually drop out of the seven-day chart.
+Use **Return to Live Workspace** to switch back when the live services are running. Demo Mode does not require MongoDB, database seeding or a separate API server.
+
+To start the live frontend again in the same terminal, clear the demo variable first:
+
+```powershell
+Remove-Item Env:VITE_DEMO_MODE -ErrorAction SilentlyContinue
+npm run dev --prefix client
+```
 
 <details>
 <summary><strong>Alternative standalone sample · two projects and four releases</strong></summary>
@@ -361,7 +365,7 @@ With local MongoDB running, stop the normal API first. Run these commands in ter
 ```powershell
 npm run seed:sample --prefix server
 $env:MONGODB_URI = 'mongodb://127.0.0.1:27017/rovanta_sample'
-npm run dev:server
+npm run dev --prefix server
 ```
 
 If using a custom sample port, set `SAMPLE_MONGO_PORT` before seeding and use that same port in the URI. To return to your usual database, stop the API and start it in a fresh terminal using the normal command. The demo override leaves the root file unchanged.
@@ -373,11 +377,11 @@ If using a custom sample port, set `SAMPLE_MONGO_PORT` before seeding and use th
 Run these from the repository root.
 
 ```powershell
-npm test
-npm run build:client
+npm test --prefix server
+npm run build --prefix client
 ```
 
-The test command runs the server suite. The build writes static files to `client/dist`. For local inspection, run `npm run preview --prefix client` with the API running. To start Express without Nodemon, use `npm run start:server`. Express serves the API only. A static host needs a fallback to `index.html` for React Router deep links and an API proxy or configured public API URL.
+The test command runs the backend Jest suite. The production build writes static files to `client/dist`. For local inspection, run `npm run preview --prefix client` with the API running. To start Express without Nodemon, use `npm run start --prefix server`. Express serves the API only. A static host needs a fallback to `index.html` for React Router deep links and an API proxy or configured public API URL.
 
 ### Recorded results
 
