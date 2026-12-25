@@ -1,79 +1,18 @@
-const { body, param, validationResult } = require('express-validator');
+const { body } = require('express-validator');
+const { validate, fields, text, id, environments } = require('./validation');
 
-/**
- * Validate project creation/update.
- */
-const validateProject = [
-  body('name')
-    .trim()
-    .isLength({ min: 1, max: 100 })
-    .withMessage('Project name must be between 1 and 100 characters')
-    .escape(),
+const project = required => validate(
+  fields('name', 'description', 'repositoryUrl', 'defaultBranch', 'supportedEnvironments'),
+  text('name', 100, required).notEmpty().withMessage('Enter a project name'),
+  text('description', 500),
+  text('repositoryUrl', 2048).if(value => value !== '').isURL({
+    protocols: ['http', 'https'], require_protocol: true, disallow_auth: true,
+  }).withMessage('Enter an HTTP or HTTPS URL'),
+  text('defaultBranch', 50).matches(/^[a-zA-Z0-9._/-]+$/).withMessage('Invalid branch'),
+  body('supportedEnvironments').optional().custom(values =>
+    Array.isArray(values) && values.length > 0 && new Set(values).size === values.length &&
+    values.every(value => environments.includes(value))
+  ).withMessage('Select one or more distinct environments')
+);
 
-  body('description')
-    .optional({ nullable: true })
-    .trim()
-    .isLength({ max: 500 })
-    .withMessage('Description cannot exceed 500 characters')
-    .escape(),
-
-  body('repositoryUrl')
-    .optional({ nullable: true })
-    .trim()
-    .isURL()
-    .withMessage('Repository URL must be a valid URL')
-    .matches(/^https?:\/\//)
-    .withMessage('Repository URL must start with http:// or https://'),
-
-  body('defaultBranch')
-    .optional({ nullable: true })
-    .trim()
-    .isLength({ min: 1, max: 50 })
-    .withMessage('Default branch must be between 1 and 50 characters')
-    .matches(/^[a-zA-Z0-9._/-]+$/)
-    .withMessage('Default branch contains invalid characters'),
-
-  body('supportedEnvironments')
-    .optional({ nullable: true })
-    .isArray({ minItems: 1 })
-    .withMessage('Supported environments must be an array')
-    .each((val) => {
-      const valid = ['development', 'staging', 'production'];
-      if (!valid.includes(val)) {
-        throw new Error(`Environment '${val}' is not valid. Must be one of: ${valid.join(', ')}`);
-      }
-    }),
-
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        error: 'Validation failed',
-        details: errors.array(),
-      });
-    }
-    next();
-  },
-];
-
-/**
- * Validate project ID parameter.
- */
-const validateProjectId = [
-  param('id').isMongoId().withMessage('Invalid project ID format'),
-
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        error: 'Validation failed',
-        details: errors.array(),
-      });
-    }
-    next();
-  },
-];
-
-module.exports = { validateProject, validateProjectId };
+module.exports = { create: project(true), update: project(false), id: id() };

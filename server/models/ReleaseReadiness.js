@@ -14,6 +14,7 @@ const checklistItemSchema = new mongoose.Schema(
 
 const releaseReadinessSchema = new mongoose.Schema(
   {
+    releaseRevision: { type: Number, default: 0 },
     deployment: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Deployment',
@@ -30,7 +31,7 @@ const releaseReadinessSchema = new mongoose.Schema(
     },
     evaluatedAt: { type: Date },
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 const ReleaseReadiness = mongoose.model('ReleaseReadiness', releaseReadinessSchema);

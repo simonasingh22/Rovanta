@@ -16,6 +16,7 @@ const statusHistoryEntrySchema = new mongoose.Schema(
 
 const deploymentSchema = new mongoose.Schema(
   {
+    releaseRevision: { type: Number, default: 0 },
     project: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Project',
@@ -61,7 +62,7 @@ const deploymentSchema = new mongoose.Schema(
     completedAt: { type: Date },
     statusHistory: [statusHistoryEntrySchema],
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 deploymentSchema.index({ project: 1, environment: 1 });

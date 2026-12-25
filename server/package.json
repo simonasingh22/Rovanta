@@ -5,8 +5,9 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "seed:sample": "node seedSample.js",
     "dev": "nodemon index.js",
-    "test": "jest --watchAll",
+    "test": "jest --runInBand",
     "test:ci": "jest --ci"
   },
   "dependencies": {

@@ -1,61 +1,8 @@
-const express = require('express');
-const router = express.Router();
-const {
-  createProject,
-  listProjects,
-  getProjectById,
-  updateProject,
-  deleteProject,
-} = require('../services/projectService');
+const service = require('../services/projectService');
+const { handle } = require('../utils/response');
 
-// @route   GET /api/projects
-router.get('/', async (req, res) => {
-  try {
-    const projects = await listProjects();
-    res.json({ success: true, data: projects });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-// @route   POST /api/projects
-router.post('/', async (req, res) => {
-  try {
-    const project = await createProject(req.body);
-    res.status(201).json({ success: true, data: project });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
-// @route   GET /api/projects/:id
-router.get('/:id', async (req, res) => {
-  try {
-    const project = await getProjectById(req.params.id);
-    res.json({ success: true, data: project });
-  } catch (err) {
-    res.status(404).json({ success: false, error: err.message });
-  }
-});
-
-// @route   PUT /api/projects/:id
-router.put('/:id', async (req, res) => {
-  try {
-    const project = await updateProject(req.params.id, req.body);
-    res.json({ success: true, data: project });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
-// @route   DELETE /api/projects/:id
-router.delete('/:id', async (req, res) => {
-  try {
-    await deleteProject(req.params.id);
-    res.json({ success: true, message: 'Project deleted successfully' });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
-module.exports = router;
+exports.list = handle(() => service.listProjects());
+exports.create = handle(({ body }) => service.createProject(body), 201);
+exports.get = handle(({ params }) => service.getProjectById(params.id));
+exports.update = handle(({ params, body }) => service.updateProject(params.id, body));
+exports.remove = handle(({ params }) => service.deleteProject(params.id));

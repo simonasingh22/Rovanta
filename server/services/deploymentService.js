@@ -1,6 +1,7 @@
+const ApiError = require('../utils/ApiError');
 const Deployment = require('../models/Deployment');
 const Project = require('../models/Project');
-const { getOrCreateReadiness } = require('./releaseReadinessService');
+const { getOrCreateReadiness, DEFAULT_CHECKLIST } = require('./releaseReadinessService');
 
 /**
  * Valid status transitions for deployments.
@@ -19,12 +20,12 @@ const ALLOWED_TRANSITIONS = {
 const createDeployment = async (data) => {
   const project = await Project.findById(data.project);
   if (!project) {
-    throw new Error('Project not found');
+    throw new ApiError(404, 'Project not found');
   }
 
   // Validate environment is supported by project
   if (!project.supportedEnvironments.includes(data.environment)) {
-    throw new Error(`Environment '${data.environment}' not supported by project`);
+    throw new ApiError(400, `Environment '${data.environment}' not supported by project`);
   }
 
   const deployment = await Deployment.create({
@@ -41,7 +42,7 @@ const createDeployment = async (data) => {
   });
 
   // Auto-create release readiness
-  await getOrCreateReadiness(deployment._id);
+  await getOrCreateReadiness(deployment._id, deployment);
 
   return deployment;
 };
@@ -52,7 +53,7 @@ const createDeployment = async (data) => {
 const getDeploymentById = async (id) => {
   const deployment = await Deployment.findById(id).populate('project');
   if (!deployment) {
-    throw new Error('Deployment not found');
+    throw new ApiError(404, 'Deployment not found');
   }
   return deployment;
 };
@@ -64,8 +65,17 @@ const getDeploymentById = async (id) => {
 const updateDeployment = async (id, updates) => {
   const deployment = await Deployment.findById(id);
   if (!deployment) {
-    throw new Error('Deployment not found');
+    throw new ApiError(404, 'Deployment not found');
   }
+
+  // Project and environment are immutable at the API boundary.
+  const identityChanged = ['version', 'branch', 'commitHash'].some(field =>
+    updates[field] !== undefined && updates[field] !== (deployment[field] || '')
+  );
+  if (identityChanged && deployment.status === 'running') {
+    throw new ApiError(409, 'Finish the running deployment before changing the release.');
+  }
+  if (identityChanged) deployment.releaseRevision = (deployment.releaseRevision || 0) + 1;
 
   // Only allow updating these fields
   const allowedFields = ['version', 'branch', 'commitHash', 'triggeredBy', 'notes'];
@@ -76,6 +86,7 @@ const updateDeployment = async (id, updates) => {
   });
 
   await deployment.save();
+  if (identityChanged) await getOrCreateReadiness(id, deployment);
   return deployment;
 };
 
@@ -85,16 +96,30 @@ const updateDeployment = async (id, updates) => {
 const transitionStatus = async (id, newStatus, changedBy, notes) => {
   const deployment = await Deployment.findById(id);
   if (!deployment) {
-    throw new Error('Deployment not found');
+    throw new ApiError(404, 'Deployment not found');
   }
 
   const currentStatus = deployment.status;
   const allowed = ALLOWED_TRANSITIONS[currentStatus] || [];
 
   if (!allowed.includes(newStatus)) {
-    throw new Error(`Invalid status transition: ${currentStatus} -> ${newStatus}`);
+    throw new ApiError(409, `Invalid status transition: ${currentStatus} -> ${newStatus}`);
   }
 
+  if (deployment.environment === 'production' && newStatus === 'running') {
+    const { checklist } = await getOrCreateReadiness(id, deployment);
+    const missing = DEFAULT_CHECKLIST.filter(check =>
+      check.critical && !checklist.some(item => item.id === check.id && item.completed)
+    );
+    if (missing.length) {
+      throw new ApiError(409, 'Verify critical checks first: ' + missing.map(c => c.label).join(', '));
+    }
+  }
+
+  if (newStatus === 'pending' || newStatus === 'running') {
+    deployment.startedAt = undefined;
+    deployment.completedAt = undefined;
+  }
   deployment.status = newStatus;
   deployment.statusHistory.push({
     status: newStatus,
@@ -139,6 +164,7 @@ const listDeployments = async ({
     query.status = status;
   }
   if (search) {
+    search = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     query.$or = [
       { version: { $regex: search, $options: 'i' } },
       { branch: { $regex: search, $options: 'i' } },
@@ -146,7 +172,7 @@ const listDeployments = async ({
     ];
   }
 
-  const sort = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
+  const sort = { [sortBy]: sortOrder === 'asc' ? 1 : -1, _id: -1 };
   const skip = (page - 1) * limit;
 
   const [deployments, total] = await Promise.all([

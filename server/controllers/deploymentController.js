@@ -1,79 +1,10 @@
-const express = require('express');
-const router = express.Router();
-const {
-  createDeployment,
-  getDeploymentById,
-  updateDeployment,
-  transitionStatus,
-  listDeployments,
-  getDashboardStats,
-} = require('../services/deploymentService');
+const service = require('../services/deploymentService');
+const { handle } = require('../utils/response');
+const { matchedData } = require('express-validator');
 
-// @route   POST /api/deployments
-router.post('/', async (req, res) => {
-  try {
-    const deployment = await createDeployment(req.body);
-    res.status(201).json({ success: true, data: deployment });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
-// @route   GET /api/deployments/:id
-router.get('/:id', async (req, res) => {
-  try {
-    const deployment = await getDeploymentById(req.params.id);
-    res.json({ success: true, data: deployment });
-  } catch (err) {
-    res.status(404).json({ success: false, error: err.message });
-  }
-});
-
-// @route   PUT /api/deployments/:id
-router.put('/:id', async (req, res) => {
-  try {
-    const deployment = await updateDeployment(req.params.id, req.body);
-    res.json({ success: true, data: deployment });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
-// @route   POST /api/deployments/:id/status
-router.post('/:id/status', async (req, res) => {
-  try {
-    const { newStatus } = req.body;
-    const deployment = await transitionStatus(
-      req.params.id,
-      newStatus,
-      req.user ? req.user.id || req.user.username : undefined,
-      req.body.notes
-    );
-    res.json({ success: true, data: deployment });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err.message });
-  }
-});
-
-// @route   GET /api/deployments
-router.get('/', async (req, res) => {
-  try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const { search, environment, status, projectId } = req.query;
-
-    const result = await listDeployments({
-      page,
-      limit,
-      search,
-      environment,
-      status,
-      projectId,
-    });
-    res.json({ success: true, data: result });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-module.exports = router;
+exports.list = handle(req => service.listDeployments(matchedData(req)));
+exports.stats = handle(() => service.getDashboardStats());
+exports.create = handle(({ body }) => service.createDeployment(body), 201);
+exports.get = handle(({ params }) => service.getDeploymentById(params.id));
+exports.update = handle(({ params, body }) => service.updateDeployment(params.id, body));
+exports.transition = handle(({ params, body }) => service.transitionStatus(params.id, body.newStatus, body.changedBy, body.notes));

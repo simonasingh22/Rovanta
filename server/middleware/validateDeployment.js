@@ -1,112 +1,35 @@
-const { body, param, validationResult } = require('express-validator');
-
-/**
- * Validate deployment creation.
- */
-const validateCreateDeployment = [
-  body('project')
-    .isMongoId()
-    .withMessage('Project ID must be a valid MongoDB object ID'),
-
-  body('version')
-    .trim()
-    .isLength({ min: 1, max: 50 })
-    .withMessage('Version must be between 1 and 50 characters'),
-
-  body('environment')
-    .isIn(['development', 'staging', 'production'])
-    .withMessage('Environment must be one of: development, staging, production'),
-
-  body('branch')
-    .trim()
-    .isLength({ min: 1, max: 100 })
-    .withMessage('Branch must be between 1 and 100 characters')
-    .matches(/^[a-zA-Z0-9._/-]+$/)
-    .withMessage('Branch contains invalid characters'),
-
-  body('commitHash')
-    .optional({ nullable: true })
-    .trim()
-    .isLength({ min: 1, max: 64 })
-    .withMessage('Commit hash must be between 1 and 64 characters')
-    .matches(/^[0-9a-fA-F]{24}$/)
-    .withMessage('Commit hash must be a valid 24-character hex string'),
-
-  body('triggeredBy')
-    .optional({ nullable: true })
-    .trim()
-    .isLength({ max: 100 })
-    .withMessage('Triggered by must not exceed 100 characters'),
-
-  body('notes')
-    .optional({ nullable: true })
-    .trim()
-    .isLength({ max: 500 })
-    .withMessage('Notes must not exceed 500 characters')
-    .escape(),
-
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        error: 'Validation failed',
-        details: errors.array(),
-      });
-    }
-    next();
-  },
+const { body, query } = require('express-validator');
+const { validate, fields, text, id, environments } = require('./validation');
+const statuses = ['pending', 'running', 'successful', 'failed'];
+const editable = ['version', 'branch', 'commitHash', 'triggeredBy', 'notes'];
+const details = required => [
+  text('version', 50, required).notEmpty().withMessage('Enter a version'),
+  text('branch', 100, required).matches(/^[a-zA-Z0-9._/-]+$/).withMessage('Invalid branch'),
+  text('commitHash', 64).matches(/^(?:[a-f0-9]{7,64})?$/i).withMessage('Use 7 to 64 hexadecimal characters'),
+  text('triggeredBy', 100),
+  text('notes', 500),
 ];
 
-/**
- * Validate deployment status transition.
- */
-const validateStatusTransition = [
-  body('newStatus')
-    .isIn(['pending', 'running', 'successful', 'failed'])
-    .withMessage('Status must be one of: pending, running, successful, failed'),
-
-  body('notes')
-    .optional({ nullable: true })
-    .trim()
-    .isLength({ max: 500 })
-    .withMessage('Notes must not exceed 500 characters')
-    .escape(),
-
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        error: 'Validation failed',
-        details: errors.array(),
-      });
-    }
-    next();
-  },
-];
-
-/**
- * Validate deployment ID parameter.
- */
-const validateDeploymentId = [
-  param('id').isMongoId().withMessage('Invalid deployment ID format'),
-
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        error: 'Validation failed',
-        details: errors.array(),
-      });
-    }
-    next();
-  },
-];
-
-module.exports = {
-  validateCreateDeployment,
-  validateStatusTransition,
-  validateDeploymentId,
-};
+exports.id = id();
+exports.create = validate(
+  fields('project', 'environment', ...editable),
+  body('project').isString().isMongoId().withMessage('Invalid project ID'),
+  body('environment').isString().isIn(environments).withMessage('Select a valid environment'),
+  ...details(true)
+);
+exports.update = validate(fields(...editable), ...details(false));
+exports.transition = validate(
+  fields('newStatus', 'notes', 'changedBy'),
+  body('newStatus').isString().isIn(statuses).withMessage('Select a valid status'),
+  text('notes', 500), text('changedBy', 100)
+);
+exports.list = validate(
+  query('sortBy').optional().isString().isIn(['createdAt', 'version', 'status', 'environment']),
+  query('sortOrder').optional().isString().isIn(['asc', 'desc']),
+  query('page').optional().isString().isInt({ min: 1, max: 1000000 }).toInt(),
+  query('limit').optional().isString().isInt({ min: 1, max: 100 }).toInt(),
+  query('search').optional().isString().trim().isLength({ max: 100 }),
+  query('environment').optional().isString().isIn(environments),
+  query('status').optional().isString().isIn(statuses),
+  query('projectId').optional().isString().isMongoId()
+);

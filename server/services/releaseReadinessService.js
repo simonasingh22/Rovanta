@@ -1,3 +1,4 @@
+const ApiError = require('../utils/ApiError');
 const ReleaseReadiness = require('../models/ReleaseReadiness');
 const Deployment = require('../models/Deployment');
 
@@ -55,38 +56,36 @@ const calculateReadiness = (checklist) => {
  * Create or get release readiness for a deployment.
  * Initializes with default checklist if not exists.
  */
-const getOrCreateReadiness = async (deploymentId) => {
-  let readiness = await ReleaseReadiness.findOne({ deployment: deploymentId });
+const getOrCreateReadiness = async (deploymentId, current) => {
+  const deployment = current || await Deployment.findById(deploymentId);
+  if (!deployment) throw new ApiError(404, 'Deployment not found');
 
-  if (!readiness) {
-    const checklist = DEFAULT_CHECKLIST.map((item) => ({
-      ...item,
-      completed: false,
-      verificationNotes: '',
-    }));
-    readiness = await ReleaseReadiness.create({
-      deployment: deploymentId,
-      checklist,
-      ...calculateReadiness(checklist),
-      evaluatedAt: new Date(),
-    });
+  // Match the revision even if the previous request stopped between document saves.
+  const revision = deployment.releaseRevision || 0;
+  const report = await ReleaseReadiness.findOne({ deployment: deploymentId });
+  if (report && (report.releaseRevision || 0) === revision) return report;
+  if (report && report.releaseRevision > revision) {
+    throw new ApiError(409, 'The release changed. Refresh and retry.');
   }
-
-  return readiness;
+  const checklist = DEFAULT_CHECKLIST.map(item => ({
+    ...item, completed: false, verificationNotes: '',
+  }));
+  const fields = {
+    checklist, releaseRevision: revision, ...calculateReadiness(checklist), evaluatedAt: new Date(),
+  };
+  if (!report) return ReleaseReadiness.create({ deployment: deploymentId, ...fields });
+  Object.assign(report, fields);
+  return report.save();
 };
 
 /**
  * Update a single checklist item and re-evaluate readiness.
  */
 const updateChecklistItem = async (deploymentId, itemId, updates) => {
-  const readiness = await ReleaseReadiness.findOne({ deployment: deploymentId });
-  if (!readiness) {
-    throw new Error('Release readiness not found for this deployment');
-  }
-
+  const readiness = await getOrCreateReadiness(deploymentId);
   const item = readiness.checklist.find((i) => i.id === itemId);
   if (!item) {
-    throw new Error(`Checklist item with id '${itemId}' not found`);
+    throw new ApiError(404, `Checklist item with id '${itemId}' not found`);
   }
 
   // Only allow specific fields to be updated
@@ -109,15 +108,16 @@ const updateChecklistItem = async (deploymentId, itemId, updates) => {
 /**
  * Get readiness report for a deployment.
  */
-const getReadinessReport = async (deploymentId) => {
-  const readiness = await ReleaseReadiness.findOne({ deployment: deploymentId });
-  if (!readiness) {
-    throw new Error('Release readiness not found for this deployment');
-  }
-  return readiness;
+const getReadinessReport = getOrCreateReadiness;
+
+const reevaluate = async (deploymentId) => {
+  const report = await getOrCreateReadiness(deploymentId);
+  Object.assign(report, calculateReadiness(report.checklist), { evaluatedAt: new Date() });
+  return report.save();
 };
 
 module.exports = {
+  reevaluate,
   DEFAULT_CHECKLIST,
   calculateReadiness,
   getOrCreateReadiness,

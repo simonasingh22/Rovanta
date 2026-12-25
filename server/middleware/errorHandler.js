@@ -1,21 +1,17 @@
-/**
- * Centralized error handling middleware.
- * Keeps controllers lean and responses consistent.
- */
-const errorHandler = (err, req, res, next) => {
-  const statusCode = err.statusCode || 500;
+const ApiError = require('../utils/ApiError');
+const { fail } = require('../utils/response');
 
-  const response = {
-    success: false,
-    error: process.env.NODE_ENV === 'development' ? err.message : 'Internal Server Error',
-  };
-
-  // In production, avoid leaking stack traces
-  if (process.env.NODE_ENV === 'development') {
-    response.stack = err.stack;
+module.exports = (err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err instanceof ApiError) return fail(res, err.status, err.message);
+  if (err.type === 'entity.parse.failed') return fail(res, 400, 'Invalid JSON body');
+  if (err.status === 413) return fail(res, 413, 'Request too large');
+  if (err.code === 11000 || err.name === 'VersionError') {
+    return fail(res, 409, 'Record changed. Refresh and retry.');
   }
-
-  res.status(statusCode).json(response);
+  if (err.name === 'ValidationError' || err.name === 'CastError') {
+    return fail(res, 400, 'Invalid record fields');
+  }
+  console.error('Request failed', err.name);
+  return fail(res, 500, 'Internal server error');
 };
-
-module.exports = errorHandler;

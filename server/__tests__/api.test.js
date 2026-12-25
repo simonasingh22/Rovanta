@@ -1,5 +1,5 @@
 const request = require('supertest');
-const app = require('../index');
+const app = require('../app');
 const Deployment = require('../models/Deployment');
 const Project = require('../models/Project');
 const Readiness = require('../models/ReleaseReadiness');

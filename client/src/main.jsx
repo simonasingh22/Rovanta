@@ -8,7 +8,7 @@ import FolderGit2 from 'lucide-react/dist/esm/icons/folder-git-2.js'
 import Rocket from 'lucide-react/dist/esm/icons/rocket.js'
 import CircleCheck from 'lucide-react/dist/esm/icons/circle-check.js'
 import { Notice, Title, Load } from './ui'
-import { useData } from './api'
+import { api, useData } from './api'
 import Projects from './Projects'
 import { Deployments, Details, Table } from './Deployments'
 import './style.css'
@@ -19,6 +19,11 @@ const workspaces = {
 }
 
 async function checkWorkspace(base) {
+  if (import.meta.env.VITE_DEMO_MODE === 'true' && base === (import.meta.env.VITE_API_URL || '/api')) {
+    const health = await api('/health')
+    if (!health.connected || !Object.hasOwn(workspaces, health.workspace)) throw Error('Workspace unavailable')
+    return health.workspace
+  }
   const response = await fetch(base + '/health', {
     cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(3500)
   })

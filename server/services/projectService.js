@@ -1,3 +1,4 @@
+const ApiError = require('../utils/ApiError');
 const Project = require('../models/Project');
 const Deployment = require('../models/Deployment');
 
@@ -23,7 +24,7 @@ const listProjects = async () => {
 const getProjectById = async (id) => {
   const project = await Project.findById(id);
   if (!project) {
-    throw new Error('Project not found');
+    throw new ApiError(404, 'Project not found');
   }
   return project;
 };
@@ -34,7 +35,7 @@ const getProjectById = async (id) => {
 const updateProject = async (id, updates) => {
   const project = await Project.findById(id);
   if (!project) {
-    throw new Error('Project not found');
+    throw new ApiError(404, 'Project not found');
   }
 
   ALLOWED_UPDATE_FIELDS.forEach((field) => {
@@ -53,14 +54,12 @@ const updateProject = async (id, updates) => {
 const deleteProject = async (id) => {
   const project = await Project.findById(id);
   if (!project) {
-    throw new Error('Project not found');
+    throw new ApiError(404, 'Project not found');
   }
 
   const deploymentCount = await Deployment.countDocuments({ project: id });
   if (deploymentCount > 0) {
-    throw new Error(
-      `Cannot delete project: ${deploymentCount} deployment(s) still reference it. Remove those deployments first.`
-    );
+    throw new ApiError(409, `Cannot delete project: ${deploymentCount} deployment(s) still reference it.`);
   }
 
   await project.deleteOne();
